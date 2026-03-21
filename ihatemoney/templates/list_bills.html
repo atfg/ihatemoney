@@ -16,6 +16,80 @@
             $(this).find('#what').focus();
     });
 
+    {% if g.project.default_currency != "XXX" %}
+    (function() {
+        var projectCurrency = {{ g.project.default_currency | tojson }};
+        var exchangeRateApiUrl = {{ url_for(".bill_exchange_rate", project_id=g.project.id) | tojson }};
+
+        function setExchangeRateReadonly(val) {
+            $('#exchange_rate').val(val).prop('readonly', true);
+            $('#exchange-rate-info').hide();
+            $('#exchange-rate-warning').hide();
+        }
+
+        function setExchangeRateEditable(val) {
+            if (val !== null) {
+                $('#exchange_rate').val(val);
+            }
+            $('#exchange_rate').prop('readonly', false);
+        }
+
+        function fetchAndSetExchangeRate(fromCurrency) {
+            $('#exchange-rate-warning').hide();
+            $('#exchange-rate-info').hide();
+            $.getJSON(exchangeRateApiUrl, { 'from': fromCurrency, 'to': projectCurrency })
+                .done(function(data) {
+                    if (data.rate !== undefined) {
+                        setExchangeRateEditable(data.rate.toFixed(2));
+                        $('#exchange-rate-info').show();
+                    } else {
+                        setExchangeRateEditable('');
+                        $('#exchange-rate-warning').show();
+                    }
+                })
+                .fail(function() {
+                    setExchangeRateEditable('');
+                    $('#exchange-rate-warning').show();
+                });
+        }
+
+        // Enforce numeric-only input
+        $('#exchange_rate').on('input', function() {
+            var val = $(this).val();
+            val = val.replace(/[^0-9.]/g, '');
+            var parts = val.split('.');
+            if (parts.length > 2) {
+                val = parts[0] + '.' + parts.slice(1).join('');
+            }
+            $(this).val(val);
+        });
+
+        // Handle currency dropdown change
+        $('#original_currency').on('change', function() {
+            var selected = $(this).val();
+            if (selected === projectCurrency) {
+                setExchangeRateReadonly('1.00');
+            } else {
+                fetchAndSetExchangeRate(selected);
+            }
+        });
+
+        // Set initial state for the add bill modal form
+        var currentCurrency = $('#original_currency').val();
+        if (!currentCurrency || currentCurrency === projectCurrency) {
+            setExchangeRateReadonly('1.00');
+        } else {
+            var storedRate = $('#exchange_rate').val();
+            if (storedRate && parseFloat(storedRate) > 0) {
+                setExchangeRateEditable(null);
+                $('#exchange-rate-info').show();
+            } else {
+                fetchAndSetExchangeRate(currentCurrency);
+            }
+        }
+    })();
+    {% endif %}
+
     // ask for confirmation before removing an user
     $('.action.delete').each(function(){
         var link = $(this).find('button');

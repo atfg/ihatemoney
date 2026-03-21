@@ -212,6 +212,27 @@ class CurrencyConverter(object, metaclass=Singleton):
             currencies.append(self.no_currency)
         return currencies
 
+    def get_exchange_rate(self, source_currency, dest_currency):
+        """Return the exchange rate to convert from source_currency to dest_currency.
+
+        Returns the rate rounded to 2 decimal places, or None if the API failed
+        or a currency is missing from the rates.
+        """
+        if (
+            source_currency == dest_currency
+            or source_currency == self.no_currency
+            or dest_currency == self.no_currency
+        ):
+            return 1.0
+
+        rates = self.get_rates()
+        if not rates or source_currency not in rates or dest_currency not in rates:
+            return None
+
+        source_rate = rates[source_currency]
+        dest_rate = rates[dest_currency]
+        return round(dest_rate / source_rate, 2)
+
     def exchange_currency(self, amount, source_currency, dest_currency):
         if (
             source_currency == dest_currency

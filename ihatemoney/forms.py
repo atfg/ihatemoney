@@ -356,6 +356,10 @@ class BillForm(FlaskForm):
     amount = CalculatorStringField(_("How much?"), validators=[DataRequired()])
     currency_helper = CurrencyConverter()
     original_currency = SelectField(_("Currency"), validators=[DataRequired()])
+    exchange_rate = StringField(
+        _("Exchange rate"),
+        validators=[Optional()],
+    )
     external_link = URLField(
         _("External link"),
         default="",
@@ -375,6 +379,12 @@ class BillForm(FlaskForm):
     submit2 = SubmitField(_("Submit and add a new one"))
 
     def export(self, project):
+        exchange_rate = (
+            float(self.exchange_rate.data)
+            if self.exchange_rate.data is not None
+            and project.default_currency != CurrencyConverter.no_currency
+            else None
+        )
         return Bill(
             amount=float(self.amount.data),
             date=self.date.data,
@@ -385,6 +395,7 @@ class BillForm(FlaskForm):
             project_default_currency=project.default_currency,
             what=self.what.data,
             bill_type=self.bill_type.data,
+            exchange_rate=exchange_rate,
         )
 
     def save(self, bill, project):
@@ -396,9 +407,17 @@ class BillForm(FlaskForm):
         bill.date = self.date.data
         bill.owers = Person.query.get_by_ids(self.payed_for.data, project)
         bill.original_currency = self.original_currency.data
-        bill.converted_amount = self.currency_helper.exchange_currency(
-            bill.amount, bill.original_currency, project.default_currency
-        )
+        if (
+            self.exchange_rate.data is not None
+            and project.default_currency != CurrencyConverter.no_currency
+        ):
+            bill.converted_amount = round(
+                float(bill.amount) * float(self.exchange_rate.data), 2
+            )
+        else:
+            bill.converted_amount = self.currency_helper.exchange_currency(
+                bill.amount, bill.original_currency, project.default_currency
+            )
         return bill
 
     def fill(self, bill, project):
@@ -410,6 +429,14 @@ class BillForm(FlaskForm):
         self.original_currency.data = bill.original_currency
         self.date.data = bill.date
         self.payed_for.data = [int(ower.id) for ower in bill.owers]
+
+        if project.default_currency != CurrencyConverter.no_currency:
+            if bill.amount and float(bill.amount) != 0:
+                self.exchange_rate.data = str(
+                    round(float(bill.converted_amount) / float(bill.amount), 2)
+                )
+            else:
+                self.exchange_rate.data = "1.00"
 
         self.original_currency.label = Label("original_currency", _("Currency"))
         self.original_currency.description = _(
@@ -427,8 +454,34 @@ class BillForm(FlaskForm):
             # See https://github.com/python-babel/babel/issues/821
             raise ValidationError(f"Result is too high: {field.data}")
 
+    def validate_exchange_rate(self, field):
+        if self.project_currency == CurrencyConverter.no_currency:
+            return
+        raw = (field.data or "").strip().replace(",", ".")
+        if not raw:
+            raise ValidationError(
+                _("Please enter a valid exchange rate for the selected currency")
+            )
+        try:
+            rate = float(raw)
+        except ValueError:
+            raise ValidationError(
+                _("Please enter a valid exchange rate for the selected currency")
+            )
+        if rate <= 0:
+            raise ValidationError(_("Exchange rate must be greater than 0"))
+        # Store as float so export() and save() can use it directly
+        field.data = rate
+
     def validate_original_currency(self, field):
         if field.data not in [CurrencyConverter.no_currency, self.project_currency]:
+            # If the user supplied a valid manual exchange rate, no API lookup needed
+            try:
+                raw = (self.exchange_rate.data or "").strip().replace(",", ".")
+                if float(raw) > 0:
+                    return
+            except (ValueError, TypeError):
+                pass
             rates = self.currency_helper.get_rates()
             if not rates or field.data not in rates:
                 msg = _(

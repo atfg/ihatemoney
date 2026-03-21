@@ -23,6 +23,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     make_response,
     redirect,
     render_template,
@@ -766,6 +767,19 @@ def edit_member(member_id):
 
     form.fill(member)
     return render_template("edit_member.html", form=form, edit=True)
+
+
+@main.route("/<project_id>/exchange_rate")
+def bill_exchange_rate():
+    from_currency = request.args.get("from")
+    to_currency = request.args.get("to")
+    if not from_currency or not to_currency:
+        return jsonify({"error": "Missing parameters"}), 400
+    converter = CurrencyConverter()
+    rate = converter.get_exchange_rate(from_currency, to_currency)
+    if rate is None:
+        return jsonify({"error": "Failed to fetch exchange rate"}), 503
+    return jsonify({"rate": rate})
 
 
 @main.route("/<project_id>/add", methods=["GET", "POST"])

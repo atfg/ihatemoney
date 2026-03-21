@@ -734,6 +734,7 @@ class Bill(db.Model):
         project_default_currency: str = "",
         what: str = "",
         bill_type: str = "Expense",
+        exchange_rate: float = None,
     ):
         super().__init__()
         self.amount = amount
@@ -744,9 +745,12 @@ class Bill(db.Model):
         self.payer_id = payer_id
         self.what = what
         self.bill_type = BillType(bill_type)
-        self.converted_amount = self.currency_helper.exchange_currency(
-            self.amount, self.original_currency, project_default_currency
-        )
+        if exchange_rate is not None:
+            self.converted_amount = round(float(amount) * exchange_rate, 2)
+        else:
+            self.converted_amount = self.currency_helper.exchange_currency(
+                self.amount, self.original_currency, project_default_currency
+            )
 
     @property
     def _to_serialize(self):

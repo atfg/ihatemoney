@@ -199,6 +199,25 @@
         <summary class="mb-2">{{ _("More options") }}</summary>
         {% if g.project.default_currency != "XXX" %}
             {{ input(form.original_currency, inline=True, class="form-control custom-select") }}
+            <div class="form-group row" id="exchange-rate-group">
+                <label class="col-3 mt-2" for="exchange_rate">{{ _("Exchange rate") }}</label>
+                <div class="controls col-9">
+                    {{ form.exchange_rate(class="form-control", id="exchange_rate") }}
+                    <small id="exchange-rate-info" class="form-text text-muted" style="display:none;">
+                        {{ _("Current rate from") }}
+                        <a href="https://open.er-api.com" target="_blank" rel="noopener noreferrer">open.er-api.com</a>.
+                        {{ _("You can modify it by hand if needed.") }}
+                    </small>
+                    <small id="exchange-rate-warning" class="form-text text-danger" style="display:none;">
+                        {{ _("Could not fetch exchange rate automatically. Please enter the rate manually.") }}
+                    </small>
+                    {% if form.exchange_rate.errors %}
+                        {% for error in form.exchange_rate.errors %}
+                            <small class="form-text text-danger">{{ error }}</small>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
         {% endif %}
         {{ input(form.bill_type, inline=True) }}
         {{ input(form.external_link, inline=True) }}
